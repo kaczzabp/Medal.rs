@@ -59,10 +59,6 @@ Cuts land about one second apart, and your video keeps its original quality.
 
 ## ⚙️ Settings
 
-<div align="center">
-<img src="assets/screenshot-quality.png" alt="Quality settings with Low, Standard, High and Custom presets" width="820">
-</div>
-
 - **Capture:** clip length (5–120 seconds), clip sound volume, start with Windows, updates
 - **Quality:** presets or your own resolution, frame rate and bitrate
 - **Audio:** which devices to record, volumes, microphone, noise suppression, mic test
