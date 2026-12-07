@@ -1,0 +1,2426 @@
+import { ScrollView, Palette, ComboBox } from "std-widgets.slint";
+
+export struct ClipCardData {
+    index: int,
+    title: string,
+    size: string,
+    date: string,
+    duration: string,
+    thumbnail: image,
+    // "" | "uploading" | "uploaded" | "error"
+    status: string,
+    link: string,
+    // Grid slot, computed in ui.rs: row, column, month group.
+    row: int,
+    col: int,
+    group: int,
+}
+
+export struct HeaderData { title: string, row: int, group: int }
+
+export struct ToastData { id: int, text: string, error: bool, leaving: bool }
+
+export struct DeviceData { id: string, name: string, selected: bool }
+
+// One part of the clip being edited; start and length are fractions of it.
+export struct PieceData { start: float, length: float, removed: bool, current: bool }
+
+global Theme {
+    out property <color> bg: #000000;
+    out property <color> chrome: #101010;
+    out property <color> panel: #161616;
+    out property <color> raised: #1e1e1e;
+    out property <color> hover: #262626;
+    out property <color> selected: #2a2a2a;
+    out property <color> line: #262626;
+    out property <color> text: #f5f5f5;
+    out property <color> text-2: #a6a6a6;
+    out property <color> muted: #6e6e6e;
+    out property <color> accent: #b6f23c;
+    out property <color> accent-hover: #c8ff55;
+    out property <color> on-accent: #0b0f02;
+    out property <color> success: #3ddc84;
+    out property <color> error: #ff6b6b;
+}
+
+// 24x24 stroke icons.
+global Icons {
+    out property <string> library: "M 4 9 L 20 9 L 20 19 C 20 20.1 19.1 21 18 21 L 6 21 C 4.9 21 4 20.1 4 19 Z M 4 9 L 3.3 5.4 L 18.8 2.6 L 19.5 6.2 L 4 9 M 8 4.6 L 10.6 7.7 M 13 3.7 L 15.6 6.8";
+    out property <string> gear: "M 12 15 A 3 3 0 1 0 12 9 A 3 3 0 1 0 12 15 M 10 3 L 14 3 L 14.6 5.6 L 17.2 7.1 L 19.8 6.3 L 21.8 9.7 L 19.8 11.5 L 19.8 12.5 L 21.8 14.3 L 19.8 17.7 L 17.2 16.9 L 14.6 18.4 L 14 21 L 10 21 L 9.4 18.4 L 6.8 16.9 L 4.2 17.7 L 2.2 14.3 L 4.2 12.5 L 4.2 11.5 L 2.2 9.7 L 4.2 6.3 L 6.8 7.1 L 9.4 5.6 Z";
+    out property <string> grid: "M 4 4 L 10 4 L 10 10 L 4 10 Z M 14 4 L 20 4 L 20 10 L 14 10 Z M 4 14 L 10 14 L 10 20 L 4 20 Z M 14 14 L 20 14 L 20 20 L 14 20 Z";
+    out property <string> clock: "M 12 3 A 9 9 0 1 0 12 21 A 9 9 0 1 0 12 3 M 12 7 L 12 12 L 15.5 14";
+    out property <string> calendar: "M 4 5 L 20 5 L 20 21 L 4 21 Z M 4 10 L 20 10 M 8 3 L 8 7 M 16 3 L 16 7";
+    out property <string> cloud: "M 7 18 C 4.8 18 3 16.2 3 14 C 3 12 4.4 10.4 6.4 10.1 C 7 7.1 9.3 5 12.2 5 C 15.4 5 18 7.6 18 10.8 C 19.8 11 21 12.5 21 14.4 C 21 16.4 19.4 18 17.4 18 L 7 18";
+    out property <string> folder: "M 4 20 L 20 20 C 21.1 20 22 19.1 22 18 L 22 8 C 22 6.9 21.1 6 20 6 L 12.07 6 C 11.43 6 10.83 5.68 10.41 5.1 L 9.59 3.9 C 9.17 3.32 8.57 3 7.93 3 L 4 3 C 2.9 3 2 3.9 2 5 L 2 18 C 2 19.1 2.9 20 4 20 Z";
+    out property <string> refresh: "M 3 12 A 9 9 0 0 1 18 5.3 L 21 8 M 21 3 L 21 8 L 16 8 M 21 12 A 9 9 0 0 1 6 18.7 L 3 16 M 3 21 L 3 16 L 8 16";
+    out property <string> search: "M 3 11 A 8 8 0 0 1 19 11 A 8 8 0 0 1 3 11 M 21 21 L 16.65 16.65";
+    out property <string> play: "M 8 5 L 19 12 L 8 19 Z";
+    out property <string> plus: "M 12 5 L 12 19 M 5 12 L 19 12";
+    out property <string> minus: "M 5 12 L 19 12";
+    out property <string> check: "M 5 12 L 10 17 L 19 7";
+    out property <string> alert: "M 12 6 L 12 13 M 12 17.5 L 12 18";
+    out property <string> link: "M 10 13 A 5 5 0 0 0 17.5 13.5 L 20.5 10.5 A 5 5 0 0 0 13.4 3.4 L 11.7 5.1 M 14 11 A 5 5 0 0 0 6.5 10.5 L 3.5 13.5 A 5 5 0 0 0 10.6 20.6 L 12.3 18.9";
+    out property <string> copy: "M 9 9 L 20 9 L 20 20 L 9 20 Z M 5 15 L 4 15 L 4 4 L 15 4 L 15 5";
+    out property <string> monitor: "M 3 4 L 21 4 L 21 16 L 3 16 Z M 8 21 L 16 21 M 12 16 L 12 21";
+    out property <string> mic: "M 9 6 C 9 4.34 10.34 3 12 3 C 13.66 3 15 4.34 15 6 L 15 11 C 15 12.66 13.66 14 12 14 C 10.34 14 9 12.66 9 11 Z M 19 11 C 19 14.87 15.87 18 12 18 C 8.13 18 5 14.87 5 11 M 12 18 L 12 21";
+    out property <string> scissors: "M 6 3 A 3 3 0 1 0 6 9 A 3 3 0 1 0 6 3 M 6 15 A 3 3 0 1 0 6 21 A 3 3 0 1 0 6 15 M 8.5 7.8 L 20 18 M 8.5 16.2 L 20 6";
+    out property <string> gamepad: "M 7 7 L 17 7 C 20 7 22 10 22 14 C 22 18 19.5 19 17.5 16.5 L 16 15 L 8 15 L 6.5 16.5 C 4.5 19 2 18 2 14 C 2 10 4 7 7 7 Z M 7 9.5 L 7 12.5 M 5.5 11 L 8.5 11 M 16.5 11 L 17 11";
+    out property <string> eye: "M 2 12 C 2 12 5 5 12 5 C 19 5 22 12 22 12 C 22 12 19 19 12 19 C 5 19 2 12 2 12 Z M 12 9 A 3 3 0 1 0 12 15 A 3 3 0 1 0 12 9";
+    out property <string> eye-off: "M 2 12 C 2 12 5 5 12 5 C 13.6 5 15.1 5.4 16.4 6.1 M 21.7 10.4 C 21.9 10.9 22 12 22 12 C 22 12 19 19 12 19 C 10.4 19 8.9 18.6 7.6 17.9 M 3 3 L 21 21";
+}
+
+component Glyph inherits Path {
+    in property <length> size: 18px;
+    in property <brush> tint: Theme.text-2;
+    in property <length> thickness: 1.8px;
+    in property <bool> solid: false;
+
+    width: size;
+    height: size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: tint;
+    stroke-width: thickness;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: solid ? tint : transparent;
+}
+
+// ---------------------------------------------------------------------------
+// Controls
+// ---------------------------------------------------------------------------
+
+// Small caps group heading in a side panel.
+component GroupLabel inherits HorizontalLayout {
+    in property <string> text;
+    height: 20px;
+    padding-left: 8px;
+
+    Text {
+        text: root.text;
+        color: Theme.muted;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        vertical-alignment: center;
+    }
+}
+
+component PanelTitle inherits HorizontalLayout {
+    in property <string> text;
+    height: 30px;
+    padding-left: 8px;
+
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: 14px;
+        font-weight: 800;
+        vertical-alignment: center;
+    }
+}
+
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <string> icon: "";
+    in property <bool> primary: false;
+    in property <bool> dimmed: false;
+    callback clicked();
+
+    height: 34px;
+    border-radius: 8px;
+    background: primary
+        ? (dimmed ? Theme.raised : (touch.has-hover ? Theme.accent-hover : Theme.accent))
+        : (touch.has-hover ? Theme.selected : Theme.raised);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        alignment: center;
+        cross-axis-alignment: center;
+        spacing: 7px;
+
+        if root.icon != "" : Glyph {
+            size: 14px;
+            commands: root.icon;
+            tint: root.primary && !root.dimmed ? Theme.on-accent : Theme.text;
+        }
+
+        Text {
+            text: root.text;
+            color: root.dimmed ? Theme.muted : root.primary ? Theme.on-accent : Theme.text;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <length> icon-size: 18px;
+    callback clicked();
+
+    width: 36px;
+    height: 36px;
+    border-radius: self.height / 2;
+    background: active ? Theme.selected : (touch.has-hover ? Theme.hover : transparent);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    animate background { duration: 120ms; }
+
+    Glyph {
+        size: root.icon-size;
+        commands: root.icon;
+        tint: root.active || touch.has-hover ? Theme.text : Theme.text-2;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Row in a side panel: icon, label, optional count.
+component SideItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <string> count: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 29px;
+    border-radius: 6px;
+    background: active ? Theme.selected : (touch.has-hover ? Theme.raised : transparent);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => { root.clicked(); }
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+
+        Glyph {
+            size: 15px;
+            commands: root.icon;
+            tint: root.active ? Theme.text : Theme.text-2;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.active ? Theme.text : Theme.text-2;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.count;
+            color: Theme.text-2;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SegButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 24px;
+    horizontal-stretch: 1;
+    border-radius: 6px;
+    background: selected ? Theme.text : (touch.has-hover ? Theme.hover : transparent);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.label;
+        color: root.selected ? #000000 : Theme.text-2;
+        font-size: 11px;
+        font-weight: root.selected ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SegGroup inherits Rectangle {
+    height: 30px;
+    border-radius: 8px;
+    background: Theme.chrome;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 3px;
+        @children
+    }
+}
+
+component Stepper inherits Rectangle {
+    in-out property <int> value: 0;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <string> suffix: "";
+    in property <string> label;
+
+    width: 150px;
+    height: 36px;
+    border-radius: 8px;
+    background: Theme.bg;
+
+    accessible-role: spinbox;
+    accessible-label: root.label;
+    accessible-value: root.value + root.suffix;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+
+    function step(delta: int) {
+        root.value = Math.max(root.minimum, Math.min(root.maximum, root.value + delta));
+    }
+
+    HorizontalLayout {
+        padding: 2px;
+
+        IconButton {
+            width: 32px;
+            height: 32px;
+            icon: Icons.minus;
+            icon-size: 13px;
+            label: "Decrease " + root.label;
+            clicked => { root.step(-1); }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.value + root.suffix;
+            color: Theme.text;
+            font-size: 12px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        IconButton {
+            width: 32px;
+            height: 32px;
+            icon: Icons.plus;
+            icon-size: 13px;
+            label: "Increase " + root.label;
+            clicked => { root.step(1); }
+        }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <string> label;
+
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: checked ? Theme.accent : Theme.selected;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.checked = !root.checked; }
+    animate background { duration: 140ms; }
+
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        y: 3px;
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        border-radius: 8px;
+        background: root.checked ? Theme.on-accent : Theme.text-2;
+        animate x { duration: 140ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; }
+    }
+}
+
+component GainSlider inherits Rectangle {
+    in-out property <float> value: 1.0;
+    in property <float> maximum: 2.0;
+    in property <string> label;
+    property <float> ratio: Math.max(0, Math.min(1, value / maximum));
+
+    width: 200px;
+    height: 28px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: Math.round(root.value * 100) + "%";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 0.1;
+    accessible-action-increment => { root.value = Math.min(root.maximum, root.value + 0.1); }
+    accessible-action-decrement => { root.value = Math.max(0, root.value - 0.1); }
+
+    function drag(pos: length) {
+        root.value = Math.max(0, Math.min(1, pos / root.width)) * root.maximum;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.selected;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: root.ratio * parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+
+    Rectangle {
+        x: root.ratio * (parent.width - self.width);
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Theme.text;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        moved => { root.drag(self.mouse-x); }
+        clicked => { root.drag(self.mouse-x); }
+    }
+}
+
+component TextField inherits Rectangle {
+    in-out property <string> text: "";
+    in property <string> placeholder: "";
+    in property <string> label: root.placeholder;
+    in property <string> icon: "";
+    in property <bool> secret: false;
+    property <bool> revealed: false;
+    callback edited(string);
+
+    public function grab() {
+        input.focus();
+        input.select-all();
+    }
+
+    height: 36px;
+    border-radius: 8px;
+    background: Theme.bg;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.line;
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 5px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+
+        if root.icon != "" : Glyph {
+            size: 14px;
+            commands: root.icon;
+            tint: Theme.muted;
+        }
+
+        input := TextInput {
+            horizontal-stretch: 1;
+            height: 100%;
+            accessible-label: root.label;
+            text <=> root.text;
+            color: Theme.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            single-line: true;
+            input-type: root.secret && !root.revealed ? InputType.password : InputType.text;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.on-accent;
+            edited => { root.edited(self.text); }
+        }
+
+        if root.secret : IconButton {
+            width: 28px;
+            height: 28px;
+            icon: root.revealed ? Icons.eye-off : Icons.eye;
+            icon-size: 14px;
+            label: root.revealed ? "Hide value" : "Show value";
+            clicked => { root.revealed = !root.revealed; }
+        }
+    }
+
+    if root.text.is-empty : Text {
+        x: root.icon != "" ? 33px : 11px;
+        width: parent.width - self.x - 10px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component Keycap inherits Rectangle {
+    in property <string> label;
+
+    width: Math.max(26px, key-text.preferred-width + 14px);
+    height: 22px;
+    border-radius: 5px;
+    background: Theme.selected;
+
+    key-text := Text {
+        text: root.label;
+        color: Theme.text;
+        font-size: 10px;
+        font-weight: 800;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Clip card
+// ---------------------------------------------------------------------------
+
+component UploadButton inherits Rectangle {
+    in property <string> status;
+    in property <string> link;
+    in property <string> clip-title;
+    callback upload();
+    callback copy();
+
+    property <bool> busy: status == "uploading";
+    property <bool> done: status == "uploaded";
+    property <bool> failed: status == "error";
+    // An upload that returned no link has nothing left to do.
+    property <bool> actionable: !busy && !(done && link == "");
+    property <color> tint: failed ? Theme.error : (done ? Theme.success : Theme.text);
+    property <string> label: busy ? "Uploading…" : (failed ? "Retry" : (done ? (link == "" ? "Uploaded" : "Copy Link") : "Create Link"));
+
+    function activate() {
+        if (!root.actionable) { return; }
+        if (root.done) { root.copy(); } else { root.upload(); }
+    }
+
+    height: 32px;
+    border-radius: 8px;
+    background: done || failed
+        ? tint.with-alpha(actionable && touch.has-hover ? 0.2 : 0.12)
+        : (actionable && touch.has-hover ? Theme.selected : transparent);
+    accessible-role: button;
+    accessible-label: root.label + " for " + root.clip-title;
+    accessible-enabled: root.actionable;
+    accessible-action-default => { root.activate(); }
+    animate background { duration: 200ms; }
+    animate tint { duration: 200ms; }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        alignment: start;
+        cross-axis-alignment: center;
+        spacing: 8px;
+
+        Rectangle {
+            width: 15px;
+            height: 15px;
+
+            if !root.busy : Glyph {
+                size: 15px;
+                tint: root.tint;
+                commands: root.failed ? Icons.refresh : (root.done ? (root.link == "" ? Icons.check : Icons.copy) : Icons.link);
+            }
+
+            if root.busy : Glyph {
+                size: 15px;
+                tint: root.tint;
+                commands: "M 12 3 A 9 9 0 1 1 3 12";
+                transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.tint;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.actionable ? pointer : default;
+        clicked => { root.activate(); }
+    }
+}
+
+component ClipCard inherits Rectangle {
+    in property <ClipCardData> item;
+    callback play();
+    callback upload();
+    callback copy();
+    callback reveal();
+    callback edit();
+
+    property <length> thumb-height: self.width * 0.5625;
+
+    background: Theme.panel;
+    border-radius: 8px;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: root.thumb-height;
+        background: #0a0a0a;
+        clip: true;
+        accessible-role: button;
+        accessible-label: "Play " + root.item.title + ", " + root.item.date;
+        accessible-action-default => { root.play(); }
+
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.item.thumbnail;
+            image-fit: cover;
+        }
+
+        if root.item.status == "uploaded" : Rectangle {
+            x: 8px;
+            y: 8px;
+            width: 82px;
+            height: 21px;
+            border-radius: 5px;
+            background: #000000c0;
+
+            HorizontalLayout {
+                alignment: center;
+                cross-axis-alignment: center;
+                spacing: 4px;
+                Glyph { size: 12px; commands: Icons.cloud; tint: Theme.accent; }
+                Text { text: "Uploaded"; color: Theme.text; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+            }
+        }
+
+        Rectangle {
+            x: parent.width - self.width - 8px;
+            y: parent.height - self.height - 8px;
+            width: duration-text.preferred-width + 12px;
+            height: 21px;
+            border-radius: 5px;
+            background: #000000c0;
+
+            duration-text := Text {
+                text: root.item.duration;
+                color: Theme.text;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 48px;
+            height: 48px;
+            border-radius: 24px;
+            background: #000000b0;
+            opacity: thumb-touch.has-hover ? 1 : 0;
+            animate opacity { duration: 140ms; }
+
+            Glyph {
+                size: 18px;
+                commands: Icons.play;
+                solid: true;
+                tint: Theme.text;
+                x: (parent.width - self.width) / 2 + 1px;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+
+        thumb-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.play(); }
+        }
+    }
+
+    Text {
+        x: 8px;
+        y: root.thumb-height + 6px;
+        width: parent.width - 16px;
+        text: root.item.title;
+        color: Theme.text;
+        font-size: 12px;
+        font-weight: 700;
+        overflow: elide;
+    }
+
+    HorizontalLayout {
+        x: 8px;
+        y: root.thumb-height + 26px;
+        width: parent.width - 16px;
+        height: 15px;
+        alignment: start;
+        cross-axis-alignment: center;
+        spacing: 4px;
+
+        Glyph { size: 11px; commands: Icons.monitor; }
+        Text { text: "On Device • " + root.item.size + " •"; color: Theme.text-2; font-size: 11px; vertical-alignment: center; }
+        Glyph { size: 12px; commands: Icons.scissors; tint: Theme.accent; }
+        Text { text: root.item.date; color: Theme.text-2; font-size: 11px; vertical-alignment: center; }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: root.height - self.height;
+        width: parent.width;
+        height: 34px;
+        background: Theme.raised;
+
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 6px;
+            cross-axis-alignment: center;
+
+            UploadButton {
+                height: 28px;
+                width: 122px;
+                status: root.item.status;
+                link: root.item.link;
+                clip-title: root.item.title;
+                upload => { root.upload(); }
+                copy => { root.copy(); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            IconButton {
+                width: 28px;
+                height: 28px;
+                icon: Icons.scissors;
+                icon-size: 15px;
+                label: "Edit " + root.item.title;
+                clicked => { root.edit(); }
+            }
+
+            IconButton {
+                width: 28px;
+                height: 28px;
+                icon: Icons.folder;
+                icon-size: 15px;
+                label: "Show " + root.item.title + " in Explorer";
+                clicked => { root.reveal(); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Toast + empty state
+// ---------------------------------------------------------------------------
+
+component Toast inherits Rectangle {
+    in property <ToastData> item;
+    property <bool> entered: false;
+    property <bool> shown: entered && !item.leaving;
+    property <color> tint: item.error ? Theme.error : Theme.success;
+
+    width: 300px;
+    height: 44px;
+    accessible-role: text;
+    accessible-label: item.text;
+
+    // Flip after the first frame so the entrance animates.
+    Timer {
+        interval: 16ms;
+        running: !root.entered;
+        triggered => { root.entered = true; }
+    }
+
+    Rectangle {
+        x: root.shown ? 0px : 24px;
+        opacity: root.shown ? 1 : 0;
+        width: parent.width;
+        height: parent.height;
+        border-radius: 8px;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: root.tint.with-alpha(0.4);
+        drop-shadow-color: #000000a0;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        animate x { duration: 200ms; easing: ease-out; }
+        animate opacity { duration: 200ms; }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 10px;
+            cross-axis-alignment: center;
+
+            Glyph {
+                size: 15px;
+                tint: root.tint;
+                commands: root.item.error ? Icons.alert : Icons.check;
+                thickness: 2.2px;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.item.text;
+                color: Theme.text;
+                font-size: 12px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// Three stacked replay frames; the front one carries the clip scissors.
+component ReplayArt inherits Rectangle {
+    width: 220px;
+    height: 132px;
+
+    for side in [0px, 112px] : Rectangle {
+        x: side;
+        y: 28px;
+        width: 108px;
+        height: 76px;
+        border-radius: 8px;
+        background: Theme.chrome;
+        border-width: 1px;
+        border-color: Theme.line;
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 10px;
+        width: 156px;
+        height: 112px;
+        border-radius: 10px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: #3a3a3a;
+
+        // sprocket holes
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 156;
+            viewbox-height: 112;
+            stroke: Theme.selected;
+            stroke-width: 5px;
+            stroke-line-cap: round;
+            commands: "M 16 12 L 22 12 M 40 12 L 46 12 M 64 12 L 70 12 M 88 12 L 94 12 M 112 12 L 118 12 M 136 12 L 140 12 M 16 100 L 22 100 M 40 100 L 46 100 M 64 100 L 70 100 M 88 100 L 94 100 M 112 100 L 118 100 M 136 100 L 140 100";
+        }
+
+        Glyph {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            size: 42px;
+            commands: Icons.scissors;
+            tint: Theme.accent;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Settings building blocks
+// ---------------------------------------------------------------------------
+
+// Page heading: accent icon, title, one-line description.
+component PanelHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> icon;
+
+    height: 36px;
+    spacing: 10px;
+    cross-axis-alignment: center;
+
+    Glyph {
+        size: 22px;
+        commands: root.icon;
+        tint: Theme.accent;
+        thickness: 2.2px;
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: 800;
+        }
+
+        Text {
+            text: root.subtitle;
+            color: Theme.text-2;
+            font-size: 11px;
+            overflow: elide;
+        }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <string> title;
+
+    background: Theme.panel;
+    border-radius: 10px;
+
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 4px;
+        spacing: 2px;
+
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 12.5px;
+            font-weight: 800;
+        }
+
+        Rectangle {
+            height: 7px;
+            Rectangle { y: parent.height - 2px; height: 1px; background: Theme.line; }
+        }
+
+        @children
+    }
+}
+
+// Label and helper text on the left, control in a fixed column on the right.
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+
+    height: 42px;
+    spacing: 12px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 1px;
+
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: 12.5px;
+            font-weight: 700;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.hint;
+            color: Theme.text-2;
+            font-size: 11px;
+            overflow: elide;
+        }
+    }
+
+    HorizontalLayout {
+        width: 300px;
+        alignment: end;
+        cross-axis-alignment: center;
+        spacing: 10px;
+        @children
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Clip editor
+// ---------------------------------------------------------------------------
+
+component Timeline inherits Rectangle {
+    in property <[PieceData]> pieces;
+    in property <float> position;
+    callback seek(float);
+
+    height: 44px;
+    border-radius: 8px;
+    background: Theme.bg;
+    accessible-role: slider;
+    accessible-label: "Timeline";
+
+    for piece in root.pieces : Rectangle {
+        x: piece.start * root.width + 1px;
+        y: 4px;
+        width: max(2px, piece.length * root.width - 2px);
+        height: root.height - 8px;
+        border-radius: 5px;
+        background: piece.removed ? Theme.raised : Theme.accent.with-alpha(piece.current ? 0.55 : 0.3);
+        border-width: piece.current ? 1px : 0px;
+        border-color: piece.removed ? Theme.error : Theme.accent;
+    }
+
+    Rectangle {
+        x: root.position * (root.width - self.width);
+        width: 3px;
+        background: Theme.text;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        function go() {
+            root.seek(Math.clamp(self.mouse-x / self.width, 0, 1));
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.go();
+            }
+        }
+        moved => { self.go(); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Settings pieces
+// ---------------------------------------------------------------------------
+
+component PresetCard inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <string> detail;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 92px;
+    horizontal-stretch: 1;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: selected ? Theme.text : Theme.line;
+    background: selected ? Theme.selected : (touch.has-hover ? Theme.hover : transparent);
+    accessible-role: button;
+    accessible-label: root.title + " quality";
+    accessible-action-default => { root.clicked(); }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        alignment: start;
+        Text { text: root.title; color: Theme.text; font-size: 13px; font-weight: 700; }
+        Text { text: root.hint; color: Theme.text-2; font-size: 11px; wrap: word-wrap; }
+        Text { text: root.detail; color: Theme.text-2; font-size: 11px; }
+    }
+
+    if root.selected : Glyph {
+        x: parent.width - self.width - 10px;
+        y: 12px;
+        size: 14px;
+        commands: Icons.check;
+        tint: Theme.accent;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component CheckRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    callback clicked();
+
+    height: 28px;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: root.checked ? Theme.accent : Theme.muted;
+        background: root.checked ? Theme.accent : transparent;
+        if root.checked : Glyph {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            size: 12px;
+            thickness: 2.4px;
+            commands: Icons.check;
+            tint: Theme.on-accent;
+        }
+    }
+
+    Text {
+        x: 26px;
+        width: parent.width - 26px;
+        height: parent.height;
+        text: root.label;
+        color: Theme.text;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Window
+// ---------------------------------------------------------------------------
+
+export component AppWindow inherits Window {
+    title: "Medal · Rust Studio";
+    icon: @image-url("icon.png");
+    min-width: 1024px;
+    min-height: 700px;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    forward-focus: keys;
+
+    in-out property <int> active-tab: 0;
+    in-out property <int> settings-page: 0;
+    in property <string> status-text: "Replay buffer armed";
+    in property <string> hotkey-label: "F8";
+    in property <string> output-path: "clips";
+
+    // Library
+    in property <[ClipCardData]> clips: [];
+    in property <[HeaderData]> headers: [];
+    in property <[ToastData]> toasts: [];
+    in property <int> grid-rows: 0;
+    in property <int> total-clips: 0;
+    in property <int> today-clips: 0;
+    in property <int> week-clips: 0;
+    in property <int> uploaded-clips: 0;
+    in property <string> storage-used: "0 MB";
+    in-out property <string> search-query: "";
+    in-out property <int> sort-mode: 0;
+    in-out property <int> filter-mode: 0;
+    out property <int> columns: Math.max(1, Math.min(6, Math.floor((grid.visible-width - 12px) / 228px)));
+
+    // Settings: live values and the values last loaded/saved.
+    in-out property <int> cfg-duration: 15;
+    in-out property <int> cfg-fps: 60;
+    in-out property <int> cfg-bitrate-mbps: 12;
+    in-out property <bool> cfg-mic-enabled: true;
+    in-out property <float> cfg-mic-gain: 1.0;
+    in-out property <string> cfg-medal-token: "";
+    in-out property <string> cfg-webhook-url: "";
+    in property <int> saved-duration: 15;
+    in property <int> saved-fps: 60;
+    in property <int> saved-bitrate-mbps: 12;
+    in property <bool> saved-mic-enabled: true;
+    in property <float> saved-mic-gain: 1.0;
+    in property <string> saved-medal-token: "";
+    in property <string> saved-webhook-url: "";
+
+    property <bool> dirty: cfg-duration != saved-duration
+        || cfg-fps != saved-fps
+        || cfg-bitrate-mbps != saved-bitrate-mbps
+        || cfg-mic-enabled != saved-mic-enabled
+        || Math.abs(cfg-mic-gain - saved-mic-gain) > 0.005
+        || cfg-medal-token != saved-medal-token
+        || cfg-webhook-url != saved-webhook-url
+        || cfg-height != saved-height
+        || cfg-codec != saved-codec
+        || cfg-gpu != saved-gpu
+        || cfg-pc-enabled != saved-pc-enabled
+        || Math.abs(cfg-pc-gain - saved-pc-gain) > 0.005
+        || cfg-noise != saved-noise
+        || Math.abs(cfg-sound-volume - saved-sound-volume) > 0.005
+        || cfg-autostart != saved-autostart
+        || cfg-mic-index != saved-mic-index
+        || outputs-changed;
+
+    callback save-clip-now();
+    callback refresh-clips();
+    callback search-changed(string);
+    // Re-run search, filter, sort and grid layout.
+    callback view-changed();
+    callback notify(string, bool);
+    callback open-folder();
+    callback play-clip(int);
+    callback upload-clip(int);
+    callback copy-link(int);
+    callback reveal-clip(int);
+    callback save-settings();
+
+    // Quality and audio settings
+    in-out property <int> cfg-height: 1080;
+    in-out property <string> cfg-codec: "h264";
+    in-out property <bool> cfg-gpu: true;
+    in-out property <bool> cfg-pc-enabled: true;
+    in-out property <float> cfg-pc-gain: 1.0;
+    in-out property <bool> cfg-noise: false;
+    in-out property <int> cfg-mic-index: 0;
+    in property <int> saved-height: 1080;
+    in property <string> saved-codec: "h264";
+    in property <bool> saved-gpu: true;
+    in property <bool> saved-pc-enabled: true;
+    in property <float> saved-pc-gain: 1.0;
+    in property <bool> saved-noise: false;
+    in property <int> saved-mic-index: 0;
+    in property <[DeviceData]> output-devices;
+    in property <[string]> mic-names;
+    in property <[string]> mic-ids;
+    in-out property <bool> outputs-changed: false;
+    in property <string> mic-test-status;
+    in property <float> mic-level: 0;
+    callback toggle-output(int);
+    callback test-mic();
+    in-out property <float> cfg-sound-volume: 1.0;
+    in property <float> saved-sound-volume: 1.0;
+    callback test-clip-sound();
+    // Shown once, on a new install.
+    in property <bool> welcome-open: false;
+    in-out property <string> welcome-folder;
+    in-out property <string> welcome-token;
+    in property <string> welcome-error;
+    callback welcome-browse();
+    callback welcome-done();
+    // Updates
+    in property <string> app-version;
+    in property <string> update-status;
+    in property <string> update-ready;
+    callback check-updates();
+    callback restart-to-update();
+    in-out property <bool> cfg-autostart: false;
+    in-out property <bool> saved-autostart: false;
+
+    // 0 low, 1 standard, 2 high, 3 custom
+    property <int> preset: cfg-height == 360 && cfg-fps == 24 && cfg-bitrate-mbps == 2 ? 0
+        : cfg-height == 720 && cfg-fps == 60 && cfg-bitrate-mbps == 8 ? 1
+        : cfg-height == 1080 && cfg-fps == 60 && cfg-bitrate-mbps == 12 ? 2 : 3;
+    property <bool> custom-open: false;
+
+    function use-preset(height: int, fps: int, mbps: int) {
+        root.cfg-height = height;
+        root.cfg-fps = fps;
+        root.cfg-bitrate-mbps = mbps;
+        root.custom-open = false;
+    }
+
+    // Clip editor
+    in-out property <bool> editor-open: false;
+    in-out property <bool> editor-confirm-replace: false;
+    in property <int> editor-session: 0;
+    in property <bool> editor-busy: false;
+    in property <string> editor-title;
+    in property <image> editor-preview;
+    in property <[PieceData]> editor-pieces;
+    in property <float> editor-position;
+    in property <string> editor-time;
+    in property <string> editor-result;
+    in property <bool> editor-piece-removed: false;
+    in property <bool> editor-can-save: false;
+    callback edit-clip(int);
+    callback editor-seek(float);
+    callback editor-step(int);
+    callback editor-split();
+    callback editor-toggle();
+    callback editor-play();
+    // true replaces the original, false saves a copy.
+    callback editor-save(bool);
+
+    function close-editor() {
+        root.editor-open = false;
+        keys.focus();
+    }
+
+    changed columns => { root.view-changed(); }
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    function show-tab(tab: int) {
+        root.active-tab = tab;
+        keys.focus();
+    }
+
+    function clear-search() {
+        root.search-query = "";
+        root.search-changed("");
+        keys.focus();
+    }
+
+    function set-filter(mode: int) {
+        root.filter-mode = mode;
+        root.view-changed();
+        grid.content-y = 0px;
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            // Let typing through to the welcome fields, without page shortcuts.
+            if (root.welcome-open) {
+                return reject;
+            }
+            if (root.editor-open) {
+                if (event.text == Key.Escape) {
+                    root.close-editor();
+                } else if (event.text == Key.LeftArrow) {
+                    root.editor-step(-1);
+                } else if (event.text == Key.RightArrow) {
+                    root.editor-step(1);
+                } else if (event.text == "s" || event.text == "S") {
+                    root.editor-split();
+                } else if (event.text == Key.Delete) {
+                    root.editor-toggle();
+                }
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "f" || event.text == "F")) {
+                root.active-tab = 0;
+                search.grab();
+                return accept;
+            }
+            if (event.text == Key.Escape && root.active-tab == 0) {
+                root.clear-search();
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            // Top bar
+            Rectangle {
+                height: 38px;
+                background: Theme.chrome;
+
+                HorizontalLayout {
+                    padding-right: 14px;
+                    spacing: 14px;
+                    cross-axis-alignment: center;
+
+                    Rectangle {
+                        width: 48px;
+                        height: 38px;
+
+                        Image {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: 35px;
+                            height: 24px;
+                            image-fit: contain;
+                            source: @image-url("brand.png");
+                        }
+                    }
+
+                    Glyph { size: 17px; commands: Icons.gamepad; }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 38px;
+
+                        Text {
+                            x: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            text: root.status-text;
+                            color: Theme.text-2;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    if root.update-ready != "" : Button {
+                        width: 190px;
+                        height: 28px;
+                        text: "Restart to update " + root.update-ready;
+                        primary: true;
+                        clicked => { root.restart-to-update(); }
+                    }
+
+                    Rectangle {
+                        width: 112px;
+                        height: 28px;
+                        border-radius: 8px;
+                        background: clip-touch.has-hover ? Theme.selected : Theme.raised;
+                        accessible-role: button;
+                        accessible-label: "Save clip";
+                        accessible-action-default => { root.save-clip-now(); }
+
+                        HorizontalLayout {
+                            padding-left: 4px;
+                            spacing: 9px;
+                            alignment: start;
+                            cross-axis-alignment: center;
+
+                            Keycap { label: root.hotkey-label; }
+
+                            Text {
+                                text: "Clip " + root.saved-duration + "s";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        clip-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.save-clip-now(); }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                // Icon rail
+                Rectangle {
+                    width: 48px;
+                    background: Theme.chrome;
+
+                    VerticalLayout {
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        cross-axis-alignment: center;
+
+                        IconButton {
+                            icon: Icons.library;
+                            label: "Library";
+                            active: root.active-tab == 0;
+                            clicked => { root.show-tab(0); }
+                        }
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        IconButton {
+                            icon: Icons.gear;
+                            label: "Settings";
+                            active: root.active-tab == 1;
+                            clicked => { root.show-tab(1); }
+                        }
+                    }
+                }
+
+                // Side panel
+                Rectangle {
+                    width: 180px;
+                    background: Theme.panel;
+
+                    if root.active-tab == 0 : VerticalLayout {
+                        padding: 6px;
+                        spacing: 1px;
+
+                        PanelTitle { text: "Library"; }
+                        SideItem { label: "All"; icon: Icons.grid; count: root.total-clips; active: root.filter-mode == 0; clicked => { root.set-filter(0); } }
+                        SideItem { label: "Today"; icon: Icons.clock; count: root.today-clips; active: root.filter-mode == 1; clicked => { root.set-filter(1); } }
+                        SideItem { label: "Last 7 days"; icon: Icons.calendar; count: root.week-clips; active: root.filter-mode == 2; clicked => { root.set-filter(2); } }
+                        SideItem { label: "Uploaded"; icon: Icons.cloud; count: root.uploaded-clips; active: root.filter-mode == 3; clicked => { root.set-filter(3); } }
+
+                        Rectangle { height: 8px; }
+                        GroupLabel { text: "FILES"; }
+                        SideItem { label: "Browse your PC"; icon: Icons.folder; clicked => { root.open-folder(); } }
+                        SideItem { label: "Refresh library"; icon: Icons.refresh; clicked => { root.refresh-clips(); } }
+
+                        Rectangle { vertical-stretch: 1; }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Rectangle { height: 6px; }
+                        GroupLabel { text: "PC STORAGE"; }
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-bottom: 2px;
+
+                            Text {
+                                text: root.storage-used + " in clips";
+                                color: Theme.text-2;
+                                font-size: 11px;
+                            }
+                        }
+                    }
+
+                    if root.active-tab == 1 : VerticalLayout {
+                        padding: 6px;
+                        spacing: 1px;
+                        alignment: start;
+
+                        PanelTitle { text: "Settings"; }
+                        GroupLabel { text: "RECORDING"; }
+                        SideItem { label: "Capture"; icon: Icons.scissors; active: root.settings-page == 0; clicked => { root.settings-page = 0; } }
+                        SideItem { label: "Quality"; icon: Icons.monitor; active: root.settings-page == 3; clicked => { root.settings-page = 3; } }
+                        SideItem { label: "Audio"; icon: Icons.mic; active: root.settings-page == 1; clicked => { root.settings-page = 1; } }
+                        Rectangle { height: 8px; }
+                        GroupLabel { text: "CLOUD & STORAGE"; }
+                        SideItem { label: "Uploads"; icon: Icons.cloud; active: root.settings-page == 2; clicked => { root.settings-page = 2; } }
+                    }
+                }
+
+                // Content: both pages stay alive so the search field keeps its id.
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.bg;
+
+                    // Library page
+                    VerticalLayout {
+                        visible: root.active-tab == 0;
+
+                        HorizontalLayout {
+                            height: 42px;
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 10px;
+                            cross-axis-alignment: center;
+
+                            SegGroup {
+                                width: 200px;
+                                for label[i] in ["Newest", "Oldest", "Largest"] : SegButton {
+                                    label: label;
+                                    selected: root.sort-mode == i;
+                                    clicked => {
+                                        root.sort-mode = i;
+                                        root.view-changed();
+                                    }
+                                }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            Text {
+                                text: root.clips.length + (root.clips.length == 1 ? " item" : " items");
+                                color: Theme.text-2;
+                                font-size: 11.5px;
+                                vertical-alignment: center;
+                            }
+
+                            search := TextField {
+                                height: 30px;
+                                width: 220px;
+                                placeholder: "Search";
+                                label: "Search clips";
+                                icon: Icons.search;
+                                text <=> root.search-query;
+                                edited(value) => { root.search-changed(value); }
+                            }
+                        }
+
+                        Rectangle {
+                            vertical-stretch: 1;
+
+                            grid := ScrollView {
+                                property <length> gap: 8px;
+                                property <length> card-width: (self.visible-width - 20px - (root.columns - 1) * gap) / root.columns;
+                                property <length> card-height: card-width * 0.5625 + 82px;
+                                property <length> header-height: 28px;
+
+                                content-width: self.visible-width;
+                                content-height: Math.max(self.visible-height,
+                                    root.grid-rows * (card-height + gap) + root.headers.length * header-height + 10px);
+
+                                for header in root.headers : Text {
+                                    x: 10px;
+                                    y: header.row * (grid.card-height + grid.gap) + header.group * grid.header-height;
+                                    width: 300px;
+                                    height: grid.header-height - 6px;
+                                    text: header.title;
+                                    color: Theme.text;
+                                    font-size: 13px;
+                                    font-weight: 800;
+                                    vertical-alignment: center;
+                                }
+
+                                for item in root.clips : ClipCard {
+                                    x: 10px + item.col * (grid.card-width + grid.gap);
+                                    y: item.row * (grid.card-height + grid.gap)
+                                        + (root.headers.length > 0 ? (item.group + 1) * grid.header-height : 0px);
+                                    width: grid.card-width;
+                                    height: grid.card-height;
+                                    item: item;
+                                    play => { root.play-clip(item.index); }
+                                    upload => { root.upload-clip(item.index); }
+                                    copy => { root.copy-link(item.index); }
+                                    reveal => { root.reveal-clip(item.index); }
+                                    edit => {
+                                        keys.focus();
+                                        root.edit-clip(item.index);
+                                    }
+                                }
+                            }
+
+                            if root.clips.length == 0 : VerticalLayout {
+                                alignment: center;
+                                cross-axis-alignment: center;
+                                spacing: 8px;
+
+                                ReplayArt { }
+                                Rectangle { height: 12px; }
+
+                                Text {
+                                    text: root.total-clips == 0 ? "No clips yet" : "Nothing here";
+                                    color: Theme.text;
+                                    font-size: 20px;
+                                    font-weight: 800;
+                                    horizontal-alignment: center;
+                                }
+
+                                Text {
+                                    text: root.total-clips == 0
+                                        ? "Press " + root.hotkey-label + " while playing and the last " + root.saved-duration + " seconds land here"
+                                        : "No clips match this filter or search";
+                                    color: Theme.text-2;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                }
+
+                                Rectangle { height: 10px; }
+
+                                Button {
+                                    width: 150px;
+                                    text: root.total-clips == 0 ? "Open folder" : "Show all clips";
+                                    icon: root.total-clips == 0 ? Icons.folder : Icons.grid;
+                                    clicked => {
+                                        if (root.total-clips == 0) {
+                                            root.open-folder();
+                                        } else {
+                                            root.filter-mode = 0;
+                                            root.clear-search();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Settings page
+                    VerticalLayout {
+                        visible: root.active-tab == 1;
+
+                        settings-scroll := ScrollView {
+                            vertical-stretch: 1;
+
+                            HorizontalLayout {
+                                width: settings-scroll.visible-width;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    width: Math.min(820px, settings-scroll.visible-width - 20px);
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 8px;
+                                    alignment: start;
+
+                                    if root.settings-page == 0 : PanelHeader {
+                                        title: "Capture";
+                                        subtitle: "Choose how much gameplay a clip keeps and how sharp it looks.";
+                                        icon: Icons.scissors;
+                                    }
+
+                                    if root.settings-page == 0 : Card {
+                                        title: "Hotkeys";
+
+                                        SettingRow {
+                                            label: "Clip";
+                                            hint: "Save the previous moment of gameplay";
+
+                                            Rectangle {
+                                                width: 140px;
+                                                height: 36px;
+                                                border-radius: 8px;
+                                                background: Theme.bg;
+
+                                                Text {
+                                                    text: root.hotkey-label;
+                                                    color: Theme.text;
+                                                    font-size: 11px;
+                                                    font-weight: 800;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+
+                                            Stepper {
+                                                label: "Clip duration";
+                                                value <=> root.cfg-duration;
+                                                minimum: 5;
+                                                maximum: 120;
+                                                suffix: " sec";
+                                            }
+                                        }
+                                    }
+
+                                    if root.settings-page == 0 : Card {
+                                        title: "Clip sound";
+
+                                        SettingRow {
+                                            label: "Volume";
+                                            hint: "Plays when a clip is taken. 0% is off.";
+
+                                            GainSlider {
+                                                label: "Clip sound volume";
+                                                width: 160px;
+                                                value <=> root.cfg-sound-volume;
+                                            }
+
+                                            Text {
+                                                width: 40px;
+                                                text: Math.round(root.cfg-sound-volume * 100) + "%";
+                                                color: Theme.text;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Button {
+                                                width: 70px;
+                                                text: "Test";
+                                                icon: Icons.play;
+                                                clicked => { root.test-clip-sound(); }
+                                            }
+                                        }
+                                    }
+
+                                    if root.settings-page == 0 : Card {
+                                        title: "Startup";
+
+                                        SettingRow {
+                                            label: "Start with Windows";
+                                            hint: "Starts in the tray, ready to clip";
+
+                                            Toggle {
+                                                label: "Start with Windows";
+                                                checked <=> root.cfg-autostart;
+                                            }
+                                        }
+                                    }
+
+                                    if root.settings-page == 0 : Card {
+                                        title: "Updates";
+
+                                        SettingRow {
+                                            label: "Version " + root.app-version;
+                                            hint: root.update-status;
+
+                                            Button {
+                                                width: 160px;
+                                                text: "Check for updates";
+                                                icon: Icons.refresh;
+                                                clicked => { root.check-updates(); }
+                                            }
+                                        }
+                                    }
+
+                                    if root.settings-page == 0 : Card {
+                                        title: "PC Storage";
+
+                                        SettingRow {
+                                            label: "Clips folder";
+                                            hint: root.output-path;
+
+                                            Button {
+                                                width: 140px;
+                                                text: "Open folder";
+                                                icon: Icons.folder;
+                                                clicked => { root.open-folder(); }
+                                            }
+                                        }
+                                    }
+
+                                    if root.settings-page == 3 : PanelHeader {
+                                        title: "Quality";
+                                        subtitle: "Higher settings look better and use more of your PC.";
+                                        icon: Icons.monitor;
+                                    }
+
+                                    if root.settings-page == 3 : Card {
+                                        title: "Recording Quality";
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            PresetCard {
+                                                title: "Low";
+                                                hint: "Weak PCs, quick uploads";
+                                                detail: "360p 24 FPS";
+                                                selected: root.preset == 0 && !root.custom-open;
+                                                clicked => { root.use-preset(360, 24, 2); }
+                                            }
+                                            PresetCard {
+                                                title: "Standard";
+                                                hint: "Performance and fast sharing";
+                                                detail: "720p 60 FPS";
+                                                selected: root.preset == 1 && !root.custom-open;
+                                                clicked => { root.use-preset(720, 60, 8); }
+                                            }
+                                            PresetCard {
+                                                title: "High";
+                                                hint: "Sharper, slower uploads";
+                                                detail: "1080p 60 FPS";
+                                                selected: root.preset == 2 && !root.custom-open;
+                                                clicked => { root.use-preset(1080, 60, 12); }
+                                            }
+                                            PresetCard {
+                                                title: "Custom";
+                                                hint: "Choose your own";
+                                                selected: root.preset == 3 || root.custom-open;
+                                                clicked => { root.custom-open = true; }
+                                            }
+                                        }
+
+                                        if root.preset == 3 || root.custom-open : SettingRow {
+                                            label: "Resolution";
+                                            hint: "Never larger than your screen";
+                                            SegGroup {
+                                                width: 300px;
+                                                background: Theme.bg;
+                                                for height in [360, 480, 720, 1080, 0] : SegButton {
+                                                    label: height == 0 ? "Screen" : height + "p";
+                                                    selected: root.cfg-height == height;
+                                                    clicked => { root.cfg-height = height; }
+                                                }
+                                            }
+                                        }
+
+                                        if root.preset == 3 || root.custom-open : SettingRow {
+                                            label: "Frame rate";
+                                            hint: "Frames per second";
+                                            SegGroup {
+                                                width: 300px;
+                                                background: Theme.bg;
+                                                for fps in [24, 30, 60, 120] : SegButton {
+                                                    label: fps + "";
+                                                    selected: root.cfg-fps == fps;
+                                                    clicked => { root.cfg-fps = fps; }
+                                                }
+                                            }
+                                        }
+
+                                        if root.preset == 3 || root.custom-open : SettingRow {
+                                            label: "Video bitrate";
+                                            hint: "Higher means sharper, larger clips";
+                                            Stepper {
+                                                label: "Video bitrate";
+                                                value <=> root.cfg-bitrate-mbps;
+                                                minimum: 2;
+                                                maximum: 50;
+                                                suffix: " Mbps";
+                                            }
+                                        }
+
+                                        SettingRow {
+                                            label: "Video encoder";
+                                            hint: "GPU is much lighter on your PC";
+                                            SegGroup {
+                                                width: 160px;
+                                                background: Theme.bg;
+                                                SegButton {
+                                                    label: "GPU";
+                                                    selected: root.cfg-gpu;
+                                                    clicked => { root.cfg-gpu = true; }
+                                                }
+                                                SegButton {
+                                                    label: "CPU";
+                                                    selected: !root.cfg-gpu;
+                                                    clicked => {
+                                                        root.cfg-gpu = false;
+                                                        // AV1 only encodes on the GPU.
+                                                        if (root.cfg-codec == "av1") {
+                                                            root.cfg-codec = "h264";
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        SettingRow {
+                                            label: "Codec";
+                                            hint: "H.264 plays everywhere. The others may not.";
+                                            SegGroup {
+                                                width: 240px;
+                                                background: Theme.bg;
+                                                SegButton {
+                                                    label: "H.264";
+                                                    selected: root.cfg-codec == "h264";
+                                                    clicked => { root.cfg-codec = "h264"; }
+                                                }
+                                                SegButton {
+                                                    label: "H.265";
+                                                    selected: root.cfg-codec == "hevc";
+                                                    clicked => { root.cfg-codec = "hevc"; }
+                                                }
+                                                SegButton {
+                                                    label: "AV1";
+                                                    selected: root.cfg-codec == "av1";
+                                                    clicked => {
+                                                        root.cfg-codec = "av1";
+                                                        root.cfg-gpu = true;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if root.settings-page == 1 : PanelHeader {
+                                        title: "Audio";
+                                        subtitle: "Choose what is recorded and how loud it is.";
+                                        icon: Icons.mic;
+                                    }
+
+                                    if root.settings-page == 1 : Card {
+                                        title: "Recording Audio";
+
+                                        SettingRow {
+                                            label: "Microphone";
+                                            hint: "Mix your voice into clips";
+                                            Toggle {
+                                                label: "Record microphone";
+                                                checked <=> root.cfg-mic-enabled;
+                                            }
+                                            GainSlider {
+                                                label: "Microphone volume";
+                                                value <=> root.cfg-mic-gain;
+                                            }
+                                            Text {
+                                                width: 40px;
+                                                text: Math.round(root.cfg-mic-gain * 100) + "%";
+                                                color: Theme.text;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        SettingRow {
+                                            label: "PC audio";
+                                            hint: "Game and app sound";
+                                            Toggle {
+                                                label: "Record PC audio";
+                                                checked <=> root.cfg-pc-enabled;
+                                            }
+                                            GainSlider {
+                                                label: "PC audio volume";
+                                                value <=> root.cfg-pc-gain;
+                                            }
+                                            Text {
+                                                width: 40px;
+                                                text: Math.round(root.cfg-pc-gain * 100) + "%";
+                                                color: Theme.text;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        for device[i] in root.output-devices : CheckRow {
+                                            label: device.name;
+                                            checked: device.selected;
+                                            clicked => { root.toggle-output(i); }
+                                        }
+                                    }
+
+                                    if root.settings-page == 1 : Card {
+                                        title: "Microphone Settings";
+
+                                        SettingRow {
+                                            label: "Microphone";
+                                            hint: "Which microphone to record";
+                                            ComboBox {
+                                                width: 300px;
+                                                model: root.mic-names;
+                                                current-index <=> root.cfg-mic-index;
+                                            }
+                                        }
+
+                                        SettingRow {
+                                            label: "Noise suppression";
+                                            hint: "Reduce background noise from your mic";
+                                            Toggle {
+                                                label: "Noise suppression";
+                                                checked <=> root.cfg-noise;
+                                            }
+                                        }
+
+                                        SettingRow {
+                                            label: "Mic test";
+                                            hint: "Records 5 seconds, then plays it back";
+                                            Button {
+                                                width: 140px;
+                                                text: root.mic-test-status == "" ? "Start test" : root.mic-test-status;
+                                                dimmed: root.mic-test-status != "";
+                                                clicked => { root.test-mic(); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 8px;
+                                            border-radius: 4px;
+                                            background: Theme.bg;
+                                            Rectangle {
+                                                x: 0px;
+                                                width: parent.width * Math.clamp(root.mic-level, 0, 1);
+                                                border-radius: 4px;
+                                                background: Theme.accent;
+                                                animate width { duration: 60ms; }
+                                            }
+                                        }
+                                    }
+
+                                    if root.settings-page == 2 : PanelHeader {
+                                        title: "Uploads";
+                                        subtitle: "Where Create Link sends a clip. Medal is used first, then the webhook.";
+                                        icon: Icons.cloud;
+                                    }
+
+                                    if root.settings-page == 2 : Card {
+                                        title: "Destinations";
+
+                                        SettingRow {
+                                            label: "Medal session token";
+                                            hint: "medal.tv, F12, Application, Cookies, medal-auth";
+
+                                            TextField {
+                                                width: 300px;
+                                                label: "Medal session token";
+                                                placeholder: "Paste your token";
+                                                secret: true;
+                                                text <=> root.cfg-medal-token;
+                                            }
+                                        }
+
+                                        SettingRow {
+                                            label: "Webhook fallback";
+                                            hint: "Discord or any file upload URL";
+
+                                            TextField {
+                                                width: 300px;
+                                                label: "Webhook URL";
+                                                placeholder: "https://discord.com/api/webhooks/…";
+                                                secret: true;
+                                                text <=> root.cfg-webhook-url;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Sticky save bar
+                        Rectangle {
+                            height: 44px;
+                            background: Theme.chrome;
+
+                            HorizontalLayout {
+                                padding-left: 24px;
+                                padding-right: 24px;
+                                spacing: 10px;
+                                cross-axis-alignment: center;
+
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: root.dirty ? Theme.accent : transparent;
+                                }
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.dirty ? "Unsaved changes" : "Saved to config.json · saving restarts the replay buffer";
+                                    color: root.dirty ? Theme.text : Theme.muted;
+                                    font-size: 11.5px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                Button {
+                                    height: 30px;
+                                    width: 130px;
+                                    text: "Save settings";
+                                    primary: true;
+                                    dimmed: !root.dirty;
+                                    clicked => { root.save-settings(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Clip editor, over the whole window.
+        if root.editor-open : Rectangle {
+            background: #000000d0;
+
+            // Swallows clicks meant for the page behind.
+            TouchArea {
+                scroll-event => { accept }
+            }
+
+            Rectangle {
+                width: 760px;
+                height: 636px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: 12px;
+                background: Theme.panel;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        height: 24px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Edit · " + root.editor-title;
+                            color: Theme.text;
+                            font-size: 15px;
+                            font-weight: 800;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.editor-time;
+                            color: Theme.text-2;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 409px;
+                        border-radius: 8px;
+                        background: #000000;
+                        clip: true;
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.editor-preview;
+                            image-fit: contain;
+                        }
+                    }
+
+                    Timeline {
+                        pieces: root.editor-pieces;
+                        position: root.editor-position;
+                        seek(fraction) => { root.editor-seek(fraction); }
+                    }
+
+                    HorizontalLayout {
+                        height: 34px;
+                        spacing: 8px;
+                        Button {
+                            width: 130px;
+                            text: "Split here (S)";
+                            icon: Icons.scissors;
+                            clicked => { root.editor-split(); }
+                        }
+                        Button {
+                            width: 150px;
+                            text: root.editor-piece-removed ? "Restore part (Del)" : "Remove part (Del)";
+                            clicked => { root.editor-toggle(); }
+                        }
+                        Button {
+                            width: 120px;
+                            text: "Play original";
+                            icon: Icons.play;
+                            clicked => { root.editor-play(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text {
+                            text: root.editor-result;
+                            color: Theme.text-2;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Text {
+                        text: "Click the timeline to move (about 1 s steps), split on both sides of a bad part, then remove it.";
+                        color: Theme.muted;
+                        font-size: 11px;
+                    }
+
+                    HorizontalLayout {
+                        height: 34px;
+                        spacing: 8px;
+                        Button {
+                            width: 90px;
+                            text: "Cancel";
+                            clicked => { root.close-editor(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button {
+                            width: 190px;
+                            text: root.editor-confirm-replace ? "Click again to replace" : "Replace original";
+                            dimmed: !root.editor-can-save || root.editor-busy;
+                            clicked => {
+                                if (!root.editor-can-save || root.editor-busy) {
+                                    return;
+                                }
+                                if (root.editor-confirm-replace) {
+                                    root.editor-save(true);
+                                } else {
+                                    root.editor-confirm-replace = true;
+                                }
+                            }
+                        }
+                        Button {
+                            width: 150px;
+                            text: "Save as new clip";
+                            primary: true;
+                            dimmed: !root.editor-can-save || root.editor-busy;
+                            clicked => {
+                                if (root.editor-can-save && !root.editor-busy) {
+                                    root.editor-save(false);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Welcome screen, over the whole window.
+        if root.welcome-open : Rectangle {
+            background: Theme.bg;
+
+            TouchArea {
+                scroll-event => { accept }
+            }
+
+            Rectangle {
+                width: 560px;
+                height: 380px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: 12px;
+                background: Theme.panel;
+
+                VerticalLayout {
+                    padding: 24px;
+                    spacing: 10px;
+
+                    Text { text: "Welcome to Rust Medal"; color: Theme.text; font-size: 22px; font-weight: 800; }
+                    Text { text: "Two quick things before you start clipping."; color: Theme.text-2; font-size: 12px; }
+
+                    Rectangle { height: 8px; }
+                    Text { text: "Where should clips be saved?"; color: Theme.text; font-size: 13px; font-weight: 700; }
+                    HorizontalLayout {
+                        height: 34px;
+                        spacing: 8px;
+                        TextField {
+                            // Fixed, or a long path pushes the card apart.
+                            width: 394px;
+                            clip: true;
+                            label: "Clips folder";
+                            placeholder: "Folder for your clips";
+                            text <=> root.welcome-folder;
+                        }
+                        Button {
+                            width: 110px;
+                            text: "Browse";
+                            icon: Icons.folder;
+                            clicked => { root.welcome-browse(); }
+                        }
+                    }
+
+                    Rectangle { height: 8px; }
+                    Text { text: "Medal token (optional)"; color: Theme.text; font-size: 13px; font-weight: 700; }
+                    TextField {
+                        height: 34px;
+                        label: "Medal token";
+                        placeholder: "Paste your token to upload clips";
+                        secret: true;
+                        text <=> root.welcome-token;
+                    }
+                    Text {
+                        text: "Sign in on medal.tv, F12, Application, Cookies, medal-auth. Copy its value. You can add it later in Settings.";
+                        color: Theme.muted;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        vertical-stretch: 1;
+                        text: root.welcome-error;
+                        color: Theme.error;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        vertical-alignment: bottom;
+                    }
+
+                    HorizontalLayout {
+                        height: 34px;
+                        alignment: end;
+                        Button {
+                            width: 140px;
+                            text: "Start clipping";
+                            primary: true;
+                            clicked => { root.welcome-done(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Toast stack, bottom-right (above the save bar on Settings).
+        Rectangle {
+            width: 300px;
+            height: root.toasts.length * 52px;
+            x: root.width - self.width - 20px;
+            y: root.height - self.height - (root.active-tab == 1 ? 50px : 10px);
+
+            for toast[i] in root.toasts : Toast {
+                x: 0px;
+                y: i * 52px;
+                item: toast;
+            }
+        }
+    }
+}
+
+// Keeps the app reachable while its window is closed.
+export component AppTray inherits SystemTrayIcon {
+    in property <string> hotkey: "F8";
+    callback open();
+    callback save-clip();
+    callback quit();
+
+    icon: @image-url("icon.png");
+    tooltip: "Rust Medal · recording · " + root.hotkey + " to clip";
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem { title: "Open"; activated => { root.open(); } }
+        MenuItem { title: "Save clip"; activated => { root.save-clip(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}
+
+// Shown by the setup file and by "Uninstall" in Windows settings.
+export component SetupWindow inherits Window {
+    in property <bool> uninstalling: false;
+    in property <bool> finished: false;
+    in property <string> target;
+    in property <string> clips;
+    in property <string> error;
+    out property <bool> desktop-shortcut <=> desktop.checked;
+    out property <bool> autostart <=> startup.checked;
+    callback proceed();
+    callback dismiss();
+
+    title: root.uninstalling ? "Uninstall Rust Medal" : "Rust Medal Setup";
+    icon: @image-url("icon.png");
+    width: 480px;
+    height: 330px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 10px;
+
+        Text {
+            text: root.finished ? "Rust Medal was removed" : root.uninstalling ? "Remove Rust Medal?" : "Install Rust Medal";
+            color: Theme.text;
+            font-size: 20px;
+            font-weight: 800;
+        }
+        Text {
+            text: root.uninstalling
+                ? "Your clips and settings are kept."
+                : "Installs for you only, no administrator needed.\nProgram: " + root.target + "\nClips: " + root.clips;
+            color: Theme.text-2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
+        desktop := CheckRow {
+            visible: !root.uninstalling;
+            label: "Add a desktop shortcut";
+            checked: true;
+            clicked => { self.checked = !self.checked; }
+        }
+        startup := CheckRow {
+            visible: !root.uninstalling;
+            label: "Start with Windows";
+            checked: false;
+            clicked => { self.checked = !self.checked; }
+        }
+
+        Text {
+            vertical-stretch: 1;
+            text: root.error;
+            color: Theme.error;
+            font-size: 12px;
+            wrap: word-wrap;
+            vertical-alignment: bottom;
+        }
+
+        HorizontalLayout {
+            height: 34px;
+            alignment: end;
+            spacing: 8px;
+            Button {
+                width: 100px;
+                text: root.finished ? "Close" : "Cancel";
+                clicked => { root.dismiss(); }
+            }
+            if !root.finished : Button {
+                width: 120px;
+                text: root.uninstalling ? "Uninstall" : "Install";
+                primary: true;
+                clicked => { root.proceed(); }
+            }
+        }
+    }
+}
